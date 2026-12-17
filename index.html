@@ -10,8 +10,17 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
-<link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="style.css">
+<script>
+// 网页的任何一个文件没下载完整，都给出提示，不留一个空壳
+function broken() {
+  if (window.started) return;
+  const show = () => { document.getElementById('failed').hidden = false; };
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', show); else show();
+}
+addEventListener('error', broken);
+</script>
+<link rel="stylesheet" href="vendor/maplibre-gl.css" onerror="broken()">
+<link rel="stylesheet" href="style.css" onerror="broken()">
 </head>
 <body>
 <div id="map"></div>
@@ -42,7 +51,7 @@
   <button type="submit">打开</button>
   <p id="wrong" role="status">只用输一次，这台手机会记住</p>
 </form>
-<div id="failed" hidden><p>店铺清单没加载出来，检查网络后再试。</p><button type="button" onclick="location.reload()">重新加载</button></div>
-<script type="module" src="app.js"></script>
+<div id="failed" style="position:fixed;inset:0;z-index:11;background:#fff" hidden><p>网页没加载完整，检查网络后再试。</p><button type="button" onclick="location.reload()">重新加载</button></div>
+<script type="module" src="app.js" onerror="broken()"></script>
 </body>
 </html>

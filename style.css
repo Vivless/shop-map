@@ -37,7 +37,7 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #chips button::after{content:"";position:absolute;inset:-5px 0}
 #chips button[aria-pressed=true]{background:var(--c,var(--ink));color:#fff}
 
-#locate{position:fixed;z-index:2;right:12px;bottom:calc(var(--shown,150px) + 14px);width:46px;height:46px;border-radius:50%;background:#fff;box-shadow:var(--shadow);display:grid;place-items:center;transition:bottom .28s cubic-bezier(.2,.8,.3,1),opacity .2s}
+#locate{position:fixed;z-index:2;right:calc(12px + env(safe-area-inset-right));bottom:calc(var(--shown,150px) + 14px);width:46px;height:46px;border-radius:50%;background:#fff;box-shadow:var(--shadow);display:grid;place-items:center;transition:bottom .28s cubic-bezier(.2,.8,.3,1),opacity .2s}
 #locate.on{color:var(--go)} #locate.on svg{fill:currentColor}
 #locate.away{opacity:0;pointer-events:none}
 
@@ -51,6 +51,8 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #head h1 b{font-variant-numeric:tabular-nums}
 #head span{font-size:13px;color:var(--faint)}
 #body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:calc(16px + var(--bottom))}
+/* 抽屉没拉满时，下半截在屏幕外，补上这段高度才能滚到最后一行 */
+#body::after{content:"";display:block;height:calc(var(--full,80vh) - var(--shown,150px))}
 #sheet[data-snap=peek] #body{overflow:hidden;touch-action:none}
 
 .row{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:9px 16px;text-align:left}

@@ -41,6 +41,8 @@ export function status(text, now = new Date()) {
   if (running) {
     if (running[1] - running[0] >= 1440) return { open: true, text: '24 小时营业', more: '' };
     const soon = running[1] - min <= 45;
+    const again = running[0] >= 0 && days[day].map(([a]) => a).filter((a) => a >= running[1]).sort((x, y) => x - y)[0];
+    if (again) return { open: true, soon, text: soon ? '快休息了' : '营业中', more: `${clock(running[1])} 休息，${clock(again)} 再开` };
     return { open: true, soon, text: soon ? '快打烊了' : '营业中', more: `${clock((running[1] + 1440) % 1440 || 1440)} 打烊` };
   }
   for (let i = 0; i < 8; i++) {

@@ -1,7 +1,7 @@
 import { Map as GLMap, Marker, AttributionControl } from './vendor/maplibre-gl.mjs';
 import { status } from './hours.js';
 import { toWgs, metres } from './geo.js';
-import { load } from './data.js';
+import { load, PUBLISHED } from './data.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -74,15 +74,15 @@ const features = (list) => ({
   })),
 });
 
-const ready = new Promise((ok) => map.once('load', ok)).then(() => {
+// 等样式就绪即可，不等瓦片；店名要联网取字体，单独放一个数据源，免得字体没到时连标记也不显示
+const ready = new Promise((ok) => map.once('style.load', ok)).then(() => {
   for (const cat in CATS) {
     for (const near of [false, true]) {
       const { image, px } = badge(cat, near);
       map.addImage(cat + (near ? '近' : ''), image, { pixelRatio: px });
     }
   }
-  document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
-  map.addSource('shops', { type: 'geojson', data: features(placed) });
+  for (const id of ['shops', 'labels']) map.addSource(id, { type: 'geojson', data: features(placed) });
   const label = {
     'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-max-width': 8,
     'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': 1.35, 'text-justify': 'auto',
@@ -93,16 +93,20 @@ const ready = new Promise((ok) => map.once('load', ok)).then(() => {
     'circle-color': ['get', 'color'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 3.5, 14.6, 6.5],
     'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5, 'circle-opacity': fade } });
   // 店名单独放在图标下面一层：图标先占位，店名再找空地，就不会压在别家的图标上
-  map.addLayer({ id: 'names', type: 'symbol', source: 'shops', minzoom: 15, layout: label, paint: { ...halo, 'text-opacity': fade } });
+  map.addLayer({ id: 'names', type: 'symbol', source: 'labels', minzoom: 15, layout: label, paint: { ...halo, 'text-opacity': fade } });
   map.addLayer({ id: 'icons', type: 'symbol', source: 'shops', minzoom: 14.6, layout: {
     'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 14.6, 0.55, 17, 0.95] },
   paint: { 'icon-opacity': fade } });
-  map.addLayer({ id: 'picked', type: 'symbol', source: 'shops', filter: ['==', ['get', 'id'], ''], layout: {
-    ...label, 'text-size': 14, 'text-radial-offset': 1.6, 'text-font': ['Noto Sans Bold'],
-    'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'text-allow-overlap': true, 'icon-size': 1.35 }, paint: halo });
+  const none = ['==', ['get', 'id'], ''];
+  map.addLayer({ id: 'pickedName', type: 'symbol', source: 'labels', filter: none, layout: {
+    ...label, 'text-size': 14, 'text-radial-offset': 1.6, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true }, paint: halo });
+  map.addLayer({ id: 'picked', type: 'symbol', source: 'shops', filter: none, layout: {
+    'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-size': 1.35 } });
 });
 
-const layers = ['dots', 'icons', 'names', 'picked'];
+map.once('load', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')); // 版权信息先收成小按钮
+
+const layers = ['dots', 'icons', 'names', 'picked', 'pickedName'];
 map.on('click', (e) => {
   $('cities').hidden = true;
   $('q').blur();
@@ -119,14 +123,15 @@ map.on('moveend', () => { if (!ui.sel && !ui.q) renderList(); });
 
 /* ---------- 列表 ---------- */
 const origin = () => ui.me ?? map.getCenter().toArray();
+let from = null; // 搜索期间固定用开始搜索时的位置排序，看完一家回来顺序不变
 const passes = (s) => (!ui.cat || s.cat === ui.cat) && (!ui.openNow || (!s.shut && status(s.hours)?.open));
 
-function matches() {
+function matches(filtered = true) {
   const words = ui.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const from = origin();
-  const list = shops.filter((s) => passes(s) && words.every((w) => s.text.includes(w)));
+  const here = ui.q ? from : origin();
+  const list = shops.filter((s) => (!filtered || passes(s)) && words.every((w) => s.text.includes(w)));
   const rank = (s) => (words.length && (s.name + (s.alias ?? '')).toLowerCase().includes(words[0]) ? 0 : 1);
-  return list.map((s) => ({ s, d: s.at ? metres(from, s.at) : Infinity }))
+  return list.map((s) => ({ s, d: s.at ? metres(here, s.at) : Infinity }))
     .sort((a, b) => rank(a.s) - rank(b.s) || a.d - b.d || 0);
 }
 
@@ -155,7 +160,16 @@ function row({ s, d }) {
     ${ui.me && s.at ? `<span class="d">${km(d)}</span>` : ''}</button>`;
 }
 
-function renderList() {
+let drawn = ''; // 内容没变就不重画，免得打断正在进行的滑动
+function draw(head, body, top) {
+  if (head + body === drawn) return;
+  drawn = head + body;
+  $('head').innerHTML = head;
+  $('body').innerHTML = body;
+  $('body').scrollTop = top;
+}
+
+function renderList(top = 0) {
   const all = matches();
   let list = all;
   let title;
@@ -164,15 +178,16 @@ function renderList() {
     list = all.filter((m) => m.s.at && inView(m.s.at));
     title = list.length ? `这一带 <b>${list.length}</b> 家` : '这一带没有收藏';
   }
-  $('head').innerHTML = `<h1>${title}</h1>${list.length > 1 && ui.me ? '<span>离我最近的在前</span>' : ''}`;
+  const head = `<h1>${title}</h1>${list.length > 1 && ui.me ? '<span>离我最近的在前</span>' : ''}`;
   let html = list.map(row).join('');
   if (!list.length) {
     const next = !ui.q && all.find((m) => m.s.at);
+    const hidden = ui.q && (ui.cat || ui.openNow) ? matches(false).length : 0;
     html = `<div class="empty">${next ? `最近的是<button type="button" class="link" data-id="${esc(next.s.id)}">${esc(next.s.name)}</button>${ui.me ? km(next.d) : ''}`
+      : hidden ? `按现在的筛选没有，全部店里有 ${hidden} 家。<button type="button" class="link" data-all>去掉筛选</button>`
       : ui.q ? '换个词试试，比如“咖啡”“粉汤”。' : '把上面的筛选去掉再看看。'}</div>`;
   }
-  $('body').innerHTML = html;
-  $('body').scrollTop = 0;
+  draw(head, html, top);
 }
 
 /* ---------- 详情 ---------- */
@@ -182,7 +197,7 @@ function links(s) {
   return { url: `https://uri.amap.com/navigation?to=${s.loc.join(',')},${encodeURIComponent(s.name)}&mode=${walk ? 'walk' : 'car'}&coordinate=gaode&callnative=1`, text: walk ? '走路过去' : '导航' };
 }
 
-function renderDetail(s) {
+function renderDetail(s, top = 0) {
   const st = state(s);
   const d = ui.me && s.at ? km(metres(ui.me, s.at)) : '';
   const facts = [st && `<b class="${st.cls}">${esc(st.text)}</b>`, st?.more && esc(st.more), d && `离我 ${d}`].filter(Boolean).join(' · ');
@@ -199,8 +214,8 @@ function renderDetail(s) {
   const noted = tips.filter((t) => t.startsWith('营业参考')).map((t) => t.slice(4)).filter((t) => /休|周/.test(t) || digits(t) !== digits(s.hours ?? ''));
   const tip = tips.filter((t) => !t.startsWith('营业参考')).join('；');
   const sec = (t, lines) => (lines?.length ? `<div class="sec"><h2>${t}</h2>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : '');
-  $('head').innerHTML = `<h1 class="name">${esc(s.name)}</h1><button id="close" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>`;
-  $('body').innerHTML = `<div class="detail">
+  const head = `<h1 class="name">${esc(s.name)}</h1><button id="close" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>`;
+  draw(head, `<div class="detail">
     ${facts ? `<p class="meta">${facts}</p>` : ''}<p class="meta">${about}</p>
     <div class="acts"><a class="go" href="${esc(go1.url)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 3.500 10.800l7 2.700 2.700 7z"/></svg>${go1.text}</a>
     <button type="button" class="been" aria-pressed="${been.has(s.id)}">去过</button></div>
@@ -208,11 +223,11 @@ function renderDetail(s) {
     ${sec('招牌', s.dishes)}${sec('备注', tip && [tip])}
     ${s.addr ? `<div class="sec addr"><div><h2>地址</h2><p>${esc(s.addr)}</p></div><button type="button" id="copy">复制</button></div>` : ''}
     ${sec('停车', s.parking && [s.parking])}
-    ${sec('营业时间', [...(s.hours?.split('；') ?? []), ...noted.map((t) => `你记的是 ${t}`)])}</div>`;
-  $('body').scrollTop = 0;
+    ${sec('营业时间', [...(s.hours?.split('；') ?? []), ...noted.map((t) => `你记的是 ${t}`)])}</div>`, top);
 }
 
 /* ---------- 选中、返回：用网址里的 # 记录，手机的返回手势就能关掉详情 ---------- */
+let follow = !location.hash; // 地图跟着我走；拖动、缩放、搜索、选城市、看某家店时停下
 let pushed = false;
 function go(id) {
   if (id && ui.sel) location.replace(`#${encodeURIComponent(id)}`);
@@ -226,12 +241,13 @@ async function route() {
   ui.sel = s?.id ?? null;
   $('cities').hidden = true;
   if (s) {
-    if (!was) ui.back = ui.snap; // 关掉详情后，列表回到打开前的高度
+    if (!was) { ui.back = ui.snap; ui.top = $('body').scrollTop; } // 关掉详情后，列表回到打开前的高度和位置
+    follow = false;
     $('q').blur(); renderDetail(s); snap('detail');
-  } else { renderList(); snap(was ? ui.back : ui.snap); }
+  } else { renderList(was && ui.q ? ui.top : 0); snap(was ? ui.back : ui.snap); }
   await ready;
   if (ui.sel !== (s?.id ?? null)) return;
-  map.setFilter('picked', ['==', ['get', 'id'], s?.id ?? '']);
+  for (const l of ['picked', 'pickedName']) map.setFilter(l, ['==', ['get', 'id'], s?.id ?? '']);
   for (const l of ['icons', 'names']) map.setFilter(l, ['!=', ['get', 'id'], s?.id ?? '']);
   if (s?.at) map.easeTo({ center: s.at, zoom: Math.max(map.getZoom(), 16), offset: [0, ($('top').offsetHeight - shown) / 2 + 8], duration: 450 });
 }
@@ -291,12 +307,18 @@ const drop = (e) => {
   snap(stops.reduce((a, b) => (Math.abs(at(b) - aim) < Math.abs(at(a) - aim) ? b : a)));
 };
 addEventListener('pointerup', drop);
-addEventListener('pointercancel', drop);
+addEventListener('pointercancel', (e) => { // 被系统手势打断，恢复原来的高度
+  if (!drag || e.pointerId !== drag.id) return;
+  drag = null;
+  sheet.classList.remove('dragging'); $('locate').classList.remove('dragging');
+  snap(ui.snap);
+});
 $('grip').addEventListener('click', () => { if (!ui.sel) snap(ui.snap === 'peek' ? 'half' : 'peek'); });
 
 $('body').addEventListener('click', async (e) => {
   const id = e.target.closest('[data-id]')?.dataset.id;
   if (id) return go(id);
+  if (e.target.closest('[data-all]')) { ui.cat = null; ui.openNow = false; return filter(); }
   if (e.target.closest('.been')) {
     been[been.has(ui.sel) ? 'delete' : 'add'](ui.sel);
     if (!store.write('been', [...been])) toast('浏览器不让保存，关掉页面后“去过”会丢失');
@@ -311,7 +333,10 @@ $('body').addEventListener('click', async (e) => {
 $('head').addEventListener('click', (e) => { if (e.target.closest('#close')) { e.stopPropagation(); go(''); } });
 
 /* ---------- 搜索、筛选、城市 ---------- */
-const refreshMap = () => ready.then(() => map.getSource('shops').setData(features(ui.q ? matches().map((m) => m.s) : shops.filter(passes))));
+const refreshMap = () => ready.then(() => {
+  const data = features(ui.q ? matches().map((m) => m.s) : shops.filter(passes));
+  for (const id of ['shops', 'labels']) map.getSource(id).setData(data);
+});
 function refresh() { if (ui.sel) go(''); refreshMap(); renderList(); }
 
 $('chips').innerHTML = `<button type="button" data-open aria-pressed="false">营业中</button>${
@@ -320,15 +345,21 @@ $('chips').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   if ('open' in b.dataset) ui.openNow = !ui.openNow; else ui.cat = ui.cat === b.dataset.cat ? null : b.dataset.cat;
+  filter();
+});
+function filter() {
   for (const c of $('chips').children) c.setAttribute('aria-pressed', 'open' in c.dataset ? ui.openNow : c.dataset.cat === ui.cat);
   refresh();
-});
+}
 
-const fit = (list) => list.length && map.fitBounds(area(list), { padding: { top: 130, bottom: heights().peek + 40, left: 40, right: 40 }, maxZoom: 16, duration: 600 });
+const fit = (list) => list.length && map.fitBounds(area(list), { padding: { top: 120, bottom: Math.min(shown, innerHeight * 0.45) + 24, left: 40, right: 40 }, maxZoom: 16, duration: 600 });
 let typing;
 $('q').addEventListener('input', () => {
   const had = ui.q;
   ui.q = $('q').value.trim();
+  ui.back = ui.q ? 'full' : 'peek'; // 正看着某家店时开始搜索，详情关掉后要露出结果
+  if (!had) from = origin();
+  follow = false;
   $('clear').hidden = !$('q').value;
   refresh();
   if (ui.q) snap('full'); else if (had) snap('peek');
@@ -351,6 +382,7 @@ $('cities').addEventListener('click', (e) => {
   if (!c) return;
   if (ui.q) { $('q').value = ''; ui.q = ''; $('clear').hidden = true; }
   $('cities').hidden = true;
+  follow = false;
   refresh();
   snap('peek');
   ui.city = c; $('cityName').textContent = c;
@@ -363,14 +395,15 @@ map.on('moveend', () => { // 左上角的城市跟着地图走
   $('cityName').textContent = ui.city ?? '选城市';
 });
 
-/* ---------- 定位：一打开就到我自己的位置 ---------- */
+/* ---------- 定位：一打开就到我自己的位置，没动过地图就一直跟着我 ---------- */
 let dot;
-let follow = !location.hash; // 打开的是某家店的链接时，不抢镜头
+let centred = null; // 上次把地图移到了哪
 let watching = false;
 const canLocate = isSecureContext && 'geolocation' in navigator;
 
 function moveTo(duration = 600) {
-  map.easeTo({ center: ui.me, zoom: Math.max(map.getZoom(), 15.5), offset: [0, ($('top').offsetHeight - heights().peek) / 2], duration });
+  centred = ui.me;
+  map.easeTo({ center: ui.me, zoom: Math.max(map.getZoom(), 15.5), offset: [0, ($('top').offsetHeight - Math.min(shown, innerHeight * 0.6)) / 2], duration });
 }
 function onFix({ coords }) {
   const first = !ui.me;
@@ -379,28 +412,37 @@ function onFix({ coords }) {
   $('locate').classList.add('on');
   if (dot) dot.setLngLat(ui.me);
   else { const el = document.createElement('div'); el.className = 'me'; dot = new Marker({ element: el }).setLngLat(ui.me).addTo(map); }
-  if (!first) return;
-  $('toast').classList.remove('show');
-  if (follow && !ui.sel && !ui.q) moveTo(last ? 600 : 0); // 第一次用时直接跳过去，免得先闪过别的城市
-  if (ui.sel) renderDetail(byId[ui.sel]); else renderList();
+  if (first) { $('toast').classList.remove('show'); from = ui.me; }
+  // 第一次用时直接跳过去，免得先闪过别的城市
+  if (follow && !ui.sel && !ui.q && (!centred || metres(centred, ui.me) > 50)) moveTo(first && !last ? 0 : 600);
+  if (first) tick();
 }
-function locate(asked) {
+function locate(asked, maximumAge = 300000) {
   if (!canLocate) { if (asked) toast('网页要用 https 打开，手机才允许定位'); return; }
-  if (asked) follow = true;
-  if (ui.me) { if (asked) moveTo(); return; }
-  if (asked) toast('正在定位…');
+  if (asked) {
+    follow = true;
+    if (ui.me) return moveTo();
+    toast('正在定位…');
+  }
   const fail = (err) => { if (asked && !ui.me) toast(err.code === 1 ? '没有定位权限，可以在手机设置里打开' : '暂时定位不到，稍后再试'); };
   // 先要一个粗略但快的位置，再持续跟踪精确位置
-  navigator.geolocation.getCurrentPosition(onFix, fail, { maximumAge: 300000, timeout: 8000 });
+  navigator.geolocation.getCurrentPosition(onFix, fail, { maximumAge, timeout: 8000 });
   if (!watching) { watching = true; navigator.geolocation.watchPosition(onFix, () => { watching = false; }, { enableHighAccuracy: true, maximumAge: 5000 }); }
 }
 $('locate').addEventListener('click', () => locate(true));
 map.on('dragstart', () => { follow = false; });
+map.on('zoomstart', (e) => { if (e.originalEvent) follow = false; });
 
-let left = 0; // 切到别的应用超过 5 分钟再回来，算重新打开，也回到自己的位置
+let left = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) left = Date.now();
-  else if (left && Date.now() - left > 300000 && !ui.sel && !ui.q) { snap('peek'); if (ui.me) moveTo(); else locate(false); }
+  if (document.hidden) { left = Date.now(); return; }
+  tick();
+  if (left && Date.now() - left > 300000 && !ui.sel && !ui.q) { // 离开超过 5 分钟，算重新打开，回到自己的位置
+    snap('peek');
+    follow = true;
+    if (ui.me) moveTo();
+    locate(false, 0);
+  }
 });
 
 let hush;
@@ -412,13 +454,36 @@ function toast(text) {
 }
 
 addEventListener('resize', () => snap(ui.snap));
-setInterval(() => { if (!ui.sel && ui.snap === 'peek') renderList(); }, 60000); // 营业状态随时间更新
+function tick() { // 营业状态和距离会随时间变
+  const top = $('body').scrollTop;
+  if (ui.sel) renderDetail(byId[ui.sel], top); else renderList(top);
+  if (ui.openNow) refreshMap();
+}
+setInterval(tick, 60000);
 route();
 locate(false);
 
-if (location.protocol === 'https:' && 'serviceWorker' in navigator) {
-  const updating = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register('sw.js');
-  // 刚打开时发现有新版本就直接换上；用到一半则等下次打开
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (updating && performance.now() < 20000 && !ui.sel && !ui.q) location.reload(); });
+if (PUBLISHED && 'serviceWorker' in navigator) {
+  // 有新版本时：刚打开或刚切回来就直接换上，正在用就等下次
+  let known = !!navigator.serviceWorker.controller;
+  let fresh = false;
+  let since = 0;
+  const swap = () => {
+    if (!fresh || ui.sel || ui.q || performance.now() - since > 20000) return;
+    try {
+      if (Date.now() - (sessionStorage.getItem('swap') ?? 0) < 300000) return; // 防止反复刷新
+      sessionStorage.setItem('swap', Date.now());
+    } catch { return; }
+    location.reload();
+  };
+  const worker = navigator.serviceWorker.register('sw.js');
+  worker.catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (known) { fresh = true; swap(); } known = true; });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    since = performance.now();
+    worker.then((w) => w.update()).catch(() => {});
+    swap();
+  });
 }
+window.started = true;
