@@ -1,0 +1,52 @@
+// 店铺清单。本地直接读 shops.json；放到网上的是加密后的 shops.enc，要输一次密码，之后这台设备会记住。
+const $ = (id) => document.getElementById(id);
+const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const base64 = (data) => btoa(String.fromCharCode(...data));
+
+async function derive(pass, box) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(box.salt), iterations: box.iterations }, base, 256));
+}
+async function decrypt(box, raw) {
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(box.iv) }, key, bytes(box.data))));
+}
+
+async function get(file) {
+  const res = await fetch(file);
+  if (!res.ok) throw new Error(`${file} ${res.status}`);
+  return res.json();
+}
+
+function ask(box) {
+  $('lock').hidden = false;
+  return new Promise((done) => {
+    $('lock').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pass = $('pass').value.toLowerCase().replace(/[^a-z0-9]/g, ''); // 大小写、空格和横线都不计较
+      if (!pass) return;
+      $('wrong').textContent = '正在打开…';
+      const raw = await derive(pass, box);
+      try {
+        const shops = await decrypt(box, raw);
+        try { localStorage.setItem('key', base64(raw)); } catch { /* 存不了就下次再输 */ }
+        $('lock').remove();
+        done(shops);
+      } catch { $('wrong').textContent = '密码不对，再看一下'; $('pass').select(); }
+    });
+  });
+}
+
+export async function load() {
+  try {
+    if (location.protocol !== 'https:') return await get('shops.json');
+    const box = await get('shops.enc');
+    let saved = null;
+    try { saved = localStorage.getItem('key'); } catch { /* 读不了就当没存过 */ }
+    if (saved) { try { return await decrypt(box, bytes(saved)); } catch { /* 密码换过了，重新输 */ } }
+    return await ask(box);
+  } catch (err) {
+    $('failed').hidden = false;
+    throw err;
+  }
+}
