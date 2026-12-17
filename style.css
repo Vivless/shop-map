@@ -14,8 +14,9 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 :focus-visible{outline:2px solid var(--go);outline-offset:2px}
 
 #map{position:fixed;inset:0}
-.maplibregl-ctrl-bottom-left{bottom:calc(var(--peek,150px) - 4px)}
-.maplibregl-ctrl-attrib{font-size:10px;background:rgb(255 255 255/.7)!important}
+.pins{position:absolute;inset:0;pointer-events:none}
+/* 高德的标志和版权信息必须露出来，挪到抽屉上方 */
+#map .amap-logo,#map .amap-copyright{bottom:calc(var(--peek,150px) + 4px)!important}
 
 /* 顶部 */
 #top{position:fixed;z-index:3;top:var(--top);left:0;right:0;max-width:560px;margin:auto;pointer-events:none}
@@ -93,7 +94,6 @@ svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .addr>div{flex:1;min-width:0}
 .addr button{flex:none;height:44px;padding:0 4px;color:var(--go);font-weight:600;font-size:14px}
 
-.me{width:18px;height:18px;border-radius:50%;background:#1d78f2;border:3px solid #fff;box-shadow:0 0 0 1px rgb(29 120 242/.25),0 1px 6px rgb(0 0 0/.3)}
 #toast{position:fixed;z-index:9;left:50%;top:calc(var(--top) + 108px);transform:translate(-50%,-8px);width:max-content;max-width:calc(100% - 48px);padding:10px 16px;border-radius:14px;background:rgb(24 35 38/.92);color:#fff;font-size:14px;opacity:0;pointer-events:none;transition:.2s}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #lock,#failed{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;gap:14px;padding:max(16vh,calc(var(--top) + 40px)) 32px 32px;background:#fff;text-align:center}

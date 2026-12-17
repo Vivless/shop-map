@@ -1,4 +1,4 @@
-// 店铺清单。本地直接读 shops.json；放到网上的是加密后的 shops.enc，要输一次密码，之后这台设备会记住。
+// 店铺清单和高德密钥。本地直接读原文件；放到网上的是加密后的 data.enc，要输一次密码，之后这台设备会记住。
 export const PUBLISHED = true; // 发布脚本会改成 true
 const $ = (id) => document.getElementById(id);
 const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -33,10 +33,10 @@ function ask(box) {
       $('wrong').textContent = '正在打开…';
       const raw = await derive(pass, box);
       try {
-        const shops = await decrypt(box, raw);
+        const data = await decrypt(box, raw);
         try { localStorage.setItem('key', base64(raw)); } catch { /* 存不了就下次再输 */ }
         $('lock').remove();
-        done(shops);
+        done(data);
       } catch { $('wrong').textContent = '密码不对，再看一下'; $('pass').select(); }
     });
   });
@@ -44,8 +44,8 @@ function ask(box) {
 
 export async function load() {
   try {
-    if (!PUBLISHED) return await get('shops.json');
-    const box = await get('shops.enc');
+    if (!PUBLISHED) return { shops: await get('shops.json'), ...await import('./config.js') };
+    const box = await get('data.enc');
     let saved = null;
     try { saved = localStorage.getItem('key'); } catch { /* 读不了就当没存过 */ }
     if (saved) { try { return await decrypt(box, bytes(saved)); } catch { /* 密码换过了，重新输 */ } }

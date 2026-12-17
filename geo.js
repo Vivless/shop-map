@@ -1,9 +1,13 @@
-// 店铺坐标存的是高德坐标（GCJ-02），底图和手机定位用的是 WGS-84，两者差几百米，画图前要换算。
+// 店铺和高德底图用高德坐标（GCJ-02），手机定位给的是 WGS-84，两者差几百米，要换算。
 const A = 6378245;
 const EE = 0.006693421622965943;
 const { sin, cos, sqrt, abs, PI } = Math;
 
-function shift(lng, lat) {
+// 境外不加偏移。只粗分：国境外的大框，以及和海南同纬度的泰国、越南、老挝
+const abroad = (lng, lat) => lng < 72 || lng > 137.9 || lat < 3.8 || lat > 53.6 || (lat < 21.5 && lng < 108.3);
+
+export function toGcj([lng, lat]) {
+  if (abroad(lng, lat)) return [lng, lat];
   const x = lng - 105;
   const y = lat - 35;
   const wave = (20 * sin(6 * x * PI) + 20 * sin(2 * x * PI)) * 2 / 3;
@@ -13,13 +17,7 @@ function shift(lng, lat) {
     + (20 * sin(x * PI) + 40 * sin(x / 3 * PI)) * 2 / 3 + (150 * sin(x / 12 * PI) + 300 * sin(x / 30 * PI)) * 2 / 3;
   const r = lat / 180 * PI;
   const m = 1 - EE * sin(r) ** 2;
-  return [dLng * 180 / (A / sqrt(m) * cos(r) * PI), dLat * 180 / (A * (1 - EE) / (m * sqrt(m)) * PI)];
-}
-
-export function toWgs([lng, lat]) {
-  const [a, b] = shift(lng, lat);
-  const [c, d] = shift(lng - a, lat - b);
-  return [lng - c, lat - d];
+  return [lng + dLng * 180 / (A / sqrt(m) * cos(r) * PI), lat + dLat * 180 / (A * (1 - EE) / (m * sqrt(m)) * PI)];
 }
 
 export function metres([x1, y1], [x2, y2]) {

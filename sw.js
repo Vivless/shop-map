@@ -1,21 +1,19 @@
 // 把整个网页存在手机里：打开快，网址暂时连不上也能用。发布脚本会填入版本号，以及每个文件的校验值。
 // 地图瓦片不归这里管，没有网络时底图会是空白。
-const VERSION = '3917b27153ea';
+const VERSION = 'b27fe7a37216';
 const FILES = {
-  "./": "YwwUhmhVB8uLpi3DiXZZgUFwdjrtC6OIXWzHqRIjFr8=",
-  "style.css": "lZOWy0pQVV0BYXD/wNEJqtukHY5hMOoCNRsFZcpBASQ=",
-  "app.js": "TM3i4vNuRz6QPKhUga14f3jmpr8gmLZPHdqia0hBjQI=",
-  "data.js": "ymiixkIQAJp489Hdv7C3YN+7DDJAVK6XgyyHXTPKTC4=",
+  "./": "THwyb8lXsBjChLCNVRKXZ8UiUuQVaC2i3Ll/mksVc8c=",
+  "style.css": "UADh+3+b6DqZEMxEOm4lF8p7HFkfrgxOQzPPOxxCmIk=",
+  "app.js": "Um5W/cpE5nfFAd0nMVxdSa+LecUQYmMIwUzMmagLUXU=",
+  "map.js": "k1wN67Jx93Q03ozOFuJm4O9T2AZ1xTYy+cIY0ZanVRc=",
+  "pins.js": "uu5w6POxb8FqXW8x6eD+OQ/ZqNivgnC6NKT0dUBjdg0=",
+  "data.js": "mzqZPJJJJYVMGMeU14kiJhMvfnZ9rWA4CDOGX/bQyDg=",
   "hours.js": "p+oZNjvleO6LQzpU9Y/GPjeDTJ2CoA0K7epUgfMqzIc=",
-  "geo.js": "x2iA6XBbygGPSjWluJIrHwiXvXirOMLsOD8gzeP6a2Y=",
-  "basemap.json": "P2+XpXb/BPQlbocB/40ewge8p3XNPWd7xgeMc85CNso=",
+  "geo.js": "WVocGeTxerprwpysO4XHwqQ/ECNVu0ue2+DlLiI6McI=",
   "manifest.webmanifest": "Y/m/CFQHcyKfbAP+IUPRSDnDi+wVYxGCXUUeWQZt80o=",
   "icon-180.png": "XeNCdMPUUktvsTYnpZvTV2WQ3VUaCYxpFEYxJM5P7ps=",
   "icon-512.png": "JkdjQTA5PcDv7xBCqS4TqmSVamBNLKSKbLRgX/Dp/V4=",
-  "vendor/maplibre-gl-worker.mjs": "FFMa/tDZFu4RrjPWviVaDtgV5wX0IVz3v3QshxKQ+FA=",
-  "vendor/maplibre-gl.css": "arEplsNTFLFLLV/bChUbxAwgqUo7jvAhKMjoIgLObPI=",
-  "vendor/maplibre-gl.mjs": "aaq9drjxLA6iOte6oaokUL8Dd5JgwnzsGEwX2yVGjbw=",
-  "shops.enc": "snVqXxiBUWqHR3BsdBIzPgumctQ44L5rsBWbcv3Y8P4="
+  "data.enc": "Ilms87/m8P+80P4bqRI8DYCoaH40qMIcjhh8c5y52Qs="
 };
 
 // 更新时逐个核对校验值，有一个文件还是旧的就整体放弃，下次打开再试，免得新旧混在一起
