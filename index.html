@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex">
 <meta name="format-detection" content="telephone=no, address=no">
-<title>小店地图</title>
+<meta name="apple-mobile-web-app-title" content="有个小店">
+<title>有个小店</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
@@ -29,12 +31,15 @@ addEventListener('error', broken);
     <button id="city" type="button" aria-haspopup="true" aria-expanded="false"><span id="cityName">海口</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
     <input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="搜店名、招牌、路名" aria-label="搜店名、招牌、路名">
     <button id="clear" type="button" aria-label="清空搜索" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+    <button id="searchBtn" type="button" aria-label="搜索"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
   </div>
   <div id="cities" hidden></div>
+  <div id="resultCities" hidden></div>
   <div id="chips"></div>
 </header>
 
-<button id="locate" type="button" aria-label="回到我的位置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 3.5 10.8l7 2.7 2.7 7z"/></svg></button>
+<button id="locate" type="button" aria-label="回到我的位置"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
+<button id="close" type="button" aria-label="返回列表" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
 
 <section id="sheet" aria-label="店铺">
   <div id="grip"><i></i><div id="head"></div></div>
@@ -45,12 +50,12 @@ addEventListener('error', broken);
 
 <form id="lock" hidden>
   <img src="icon-180.png" width="72" height="72" alt="">
-  <label for="pass">输入密码打开小店地图</label>
+  <label for="pass">输入密码打开有个小店</label>
   <input id="pass" name="pass" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go">
   <button type="submit">打开</button>
   <p id="wrong" role="status">只用输一次，这台手机会记住</p>
 </form>
-<div id="failed" style="position:fixed;inset:0;z-index:11;background:#fff" hidden><p>网页没加载完整，检查网络后再试。</p><button type="button" onclick="location.reload()">重新加载</button></div>
+<div id="failed" hidden><p>网页没加载完整，检查网络后再试。</p><button type="button" onclick="location.reload()">重新加载</button></div>
 <script type="module" src="app.js" onerror="broken()"></script>
 </body>
 </html>

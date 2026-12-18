@@ -1,6 +1,6 @@
 {
-  "name": "小店地图",
-  "short_name": "小店地图",
+  "name": "有个小店",
+  "short_name": "有个小店",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#ffffff",

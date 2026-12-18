@@ -102,6 +102,12 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, h
   el.addEventListener('contextmenu', (e) => e.preventDefault()); // 长按不要弹出系统菜单
   el.addEventListener('wheel', touched, opt);
   addEventListener('resize', () => { if (!map) render(); });
+  const scheme = matchMedia('(prefers-color-scheme: dark)');
+  const style = () => scheme.matches ? 'amap://styles/dark' : 'amap://styles/grey';
+  scheme.addEventListener('change', () => {
+    map?.setMapStyle(style());
+    redraw();
+  });
   render();
 
   window._AMapSecurityConfig = { securityJsCode: code };
@@ -109,6 +115,7 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, h
     map = new AMap.Map(el, {
       viewMode: '2D', center: camera.center, zoom: camera.zoom, zooms: [3, 20],
       features: ['bg', 'road', 'building'], // 不要高德自己的商家标注，只看收藏的店
+      mapStyle: style(),
       rotateEnable: false, pitchEnable: false, showIndoorMap: false,
     });
     layer = new AMap.CustomLayer(canvas, { zIndex: 200, zooms: [3, 20], alwaysRender: false });

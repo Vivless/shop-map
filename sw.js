@@ -1,19 +1,19 @@
 // 把整个网页存在手机里：打开快，网址暂时连不上也能用。发布脚本会填入版本号，以及每个文件的校验值。
 // 地图瓦片不归这里管，没有网络时底图会是空白。
-const VERSION = '48fd6fe1eca8';
+const VERSION = 'aabae07faa3b';
 const FILES = {
-  "./": "THwyb8lXsBjChLCNVRKXZ8UiUuQVaC2i3Ll/mksVc8c=",
-  "style.css": "OvEyyGNLJZKC3M9ezUqhy1ZpKHa233NuqAnafxwg4Bw=",
-  "app.js": "FiF0FnMl/zv7G0sT/QLr8fUXYoxMI4tchvF3BGqlR/0=",
-  "map.js": "yhs+ge/cy4KVIy8wrIBQ5/6ikzkaiyFO9lL9Pqu8xU4=",
-  "pins.js": "uu5w6POxb8FqXW8x6eD+OQ/ZqNivgnC6NKT0dUBjdg0=",
+  "./": "yiO4rdnFrKh/5MQkjo9OxCkjLvf1gelsB93M6fjt+TE=",
+  "style.css": "ASiE2oj9s2ZW5yBt8s+EGNR/xrdpHdjD2sPcvUsF+J0=",
+  "app.js": "zf6GJxgv9wgt4iREuw85VkCyqM4S4O8C69x9SsQyrNk=",
+  "map.js": "Apc/qFGzaUE1V4EvJIKQ2Und3cSjoiCEYmt+zMCLmXU=",
+  "pins.js": "nZtv6XYjH9TcpYr4FZDu2GgRSKnWyS9LkAAciT0OwGo=",
   "data.js": "mzqZPJJJJYVMGMeU14kiJhMvfnZ9rWA4CDOGX/bQyDg=",
   "hours.js": "p+oZNjvleO6LQzpU9Y/GPjeDTJ2CoA0K7epUgfMqzIc=",
   "geo.js": "WVocGeTxerprwpysO4XHwqQ/ECNVu0ue2+DlLiI6McI=",
-  "manifest.webmanifest": "Y/m/CFQHcyKfbAP+IUPRSDnDi+wVYxGCXUUeWQZt80o=",
-  "icon-180.png": "XeNCdMPUUktvsTYnpZvTV2WQ3VUaCYxpFEYxJM5P7ps=",
-  "icon-512.png": "JkdjQTA5PcDv7xBCqS4TqmSVamBNLKSKbLRgX/Dp/V4=",
-  "data.enc": "9dWW9WIWDJ8FOKcMqa0v0loBYSryfnUe4WYrm5s4cZA="
+  "manifest.webmanifest": "mhj6o2TFmkXlmskM2fiE7E+ffyIMjGTQ//Y6onh05bI=",
+  "icon-180.png": "3lva+/hN8hpkJZbyUxntcZ2gIaPoAawAoB6g8/vX87Q=",
+  "icon-512.png": "lwuyo3EFBf1UXEg1MyFZ0DgOPVjFaG4LLKiHCgPnc50=",
+  "data.enc": "ZzXAuJ6ITjkjP76t/sSfNNXEGfGP0+XW3o6WpJ+j/y8="
 };
 
 // 更新时逐个核对校验值，有一个文件还是旧的就整体放弃，下次打开再试，免得新旧混在一起
