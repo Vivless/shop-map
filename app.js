@@ -46,19 +46,24 @@ const spots = () => onMap.map((s) => ({
   id: s.id, name: s.name.replace(/\s*[（(][^（(]*店[)）]$/, ''), cat: s.cat, near: !!s.near, dim: been.has(s.id) || !!s.shut, ...map.project(s.loc),
 }));
 let map = null;
+let flash = null; // 刚点过、正在打开高德的那家，标记放大一下
 map = createMap($('map'), {
   key: amapKey, code: amapCode,
   center: last ? toGcj(last) : [middle(0), middle(1)], zoom: last ? 15.8 : 14.8, // 从没定位过就先看收藏的中间地带
-  paint(g, w, h) { if (map) pins.paint(g, w, h, map.zoom(), spots(), ui.sel, ui.me && map.project(ui.me)); },
+  paint(g, w, h) { if (map) pins.paint(g, w, h, map.zoom(), spots(), ui.sel ?? flash, ui.me && map.project(ui.me)); },
   moved() { if (map) settled(); },
   touched() { follow = false; },
-  tapped(x, y) {
+  tapped(x, y) { // 点店铺直接打开高德 App；点空白处收起
     $('cities').hidden = true;
     $('q').blur();
     const id = pins.hit(x, y, spots());
-    if (id) go(id);
+    if (id) navigate(byId[id]);
     else if (ui.sel) go('');
     else if (ui.snap !== 'peek') snap('peek');
+  },
+  held(x, y) { // 长按店铺看详情
+    const id = pins.hit(x, y, spots());
+    if (id) go(id);
   },
 });
 map.redraw();
@@ -105,10 +110,10 @@ function row({ s, d }) {
   const st = state(s);
   const place = s.near ? `在${s.near}` : s.addr;
   const line = [st && `<span class="${st.cls}">${esc(st.text)}</span>`, st?.more && esc(st.more), place && esc(place)].filter(Boolean).join(' · ');
-  return `<button type="button" class="row${been.has(s.id) ? ' done' : ''}" data-id="${esc(s.id)}">
+  return `<div class="item${been.has(s.id) ? ' done' : ''}"><button type="button" class="row" ${s.loc ? 'data-go' : 'data-id'}="${esc(s.id)}">
     <span class="ico${s.loc ? (s.near ? ' near' : '') : ' none'}" style="--c:${CATS[s.cat].color}">${icon(s.cat)}</span>
     <span class="t"><strong>${esc(s.name)}</strong><small>${line || esc(s.cat)}</small></span>
-    ${ui.me && s.loc ? `<span class="d">${km(d)}</span>` : ''}</button>`;
+    ${ui.me && s.loc ? `<span class="d">${km(d)}</span>` : ''}</button>${s.loc ? `<button type="button" class="more" data-id="${esc(s.id)}" aria-label="${esc(s.name)}的详情"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>` : ''}</div>`;
 }
 
 let drawn = ''; // 内容没变就不重画，免得打断正在进行的滑动
@@ -129,7 +134,7 @@ function renderList(top = 0) {
     list = all.filter((m) => m.s.loc && inView(m.s.loc));
     title = list.length ? `这一带 <b>${list.length}</b> 家` : '这一带没有收藏';
   }
-  const head = `<h1>${title}</h1>${list.length > 1 && ui.me ? '<span>离我最近的在前</span>' : ''}`;
+  const head = `<h1>${title}</h1>${list.some((m) => m.s.loc) ? '<span>点店铺直接导航</span>' : ''}`;
   let html = list.map(row).join('');
   if (!list.length) {
     const next = !ui.q && all.find((m) => m.s.loc);
@@ -142,10 +147,32 @@ function renderList(top = 0) {
 }
 
 /* ---------- 详情 ---------- */
-function links(s) {
-  if (!s.loc) return { url: `https://uri.amap.com/search?keyword=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}&callnative=1`, text: '在高德里搜' };
-  const walk = ui.me && metres(ui.me, s.loc) <= 1500;
-  return { url: `https://uri.amap.com/navigation?to=${s.loc.join(',')},${encodeURIComponent(s.name)}&mode=${walk ? 'walk' : 'car'}&coordinate=gaode&callnative=1`, text: walk ? '走路过去' : '导航' };
+const ua = navigator.userAgent;
+const iphone = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+const android = /Android/i.test(ua);
+const walking = (s) => ui.me && metres(ui.me, s.loc) <= 1500;
+
+// 高德 App 的路线页：1.5 公里内按步行，其余按驾车，进了高德还能改
+function routeUrl(s) {
+  const [lng, lat] = s.loc;
+  const q = [['sourceApplication', '小店地图'], ...(s.poi && !s.near ? [['did', s.poi]] : []), ['dlat', lat], ['dlon', lng], ['dname', s.name], ['dev', 0], ['t', walking(s) ? 2 : 0]]
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  if (iphone) return `iosamap://path?${q}`;
+  if (android) return `amapuri://route/plan/?${q}`;
+  return `https://uri.amap.com/navigation?to=${s.loc.join(',')},${encodeURIComponent(s.name)}&mode=${walking(s) ? 'walk' : 'car'}&coordinate=gaode&callnative=1`;
+}
+let flashing;
+function navigate(s) {
+  if (!s.loc) return go(s.id);
+  const url = routeUrl(s);
+  document.documentElement.dataset.opened = url; // 便于检查跳到了哪
+  flash = s.id; map.redraw();
+  clearTimeout(flashing);
+  flashing = setTimeout(() => { flash = null; map.redraw(); }, 1500);
+  if (!iphone && !android) { open(url, '_blank', 'noopener'); return; }
+  location.href = url;
+  if (!store.read('hinted', false)) { store.write('hinted', true); toast('想看店铺详情：长按地图上的店，或点列表右边的箭头'); } else toast('正在打开高德地图…');
+  setTimeout(() => { if (!document.hidden) toast('没跳到高德的话，看看手机有没有装高德地图'); }, 3000);
 }
 
 function renderDetail(s, top = 0) {
@@ -153,7 +180,6 @@ function renderDetail(s, top = 0) {
   const d = ui.me && s.loc ? km(metres(ui.me, s.loc)) : '';
   const facts = [st && `<b class="${st.cls}">${esc(st.text)}</b>`, st?.more && esc(st.more), d && `离我 ${d}`].filter(Boolean).join(' · ');
   const about = [esc(s.cat), s.cost && `人均 ${s.cost} 元`, s.rating && `高德 ${s.rating} 分`].filter(Boolean).join(' · ');
-  const go1 = links(s);
   const notes = [
     s.near && `高德上没有这家店，标记定在${s.near}，到了附近再找一下。`,
     !s.loc && '这家还没查到位置，所以地图上没有。',
@@ -168,7 +194,8 @@ function renderDetail(s, top = 0) {
   const head = `<h1 class="name">${esc(s.name)}</h1><button id="close" type="button" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>`;
   draw(head, `<div class="detail">
     ${facts ? `<p class="meta">${facts}</p>` : ''}<p class="meta">${about}</p>
-    <div class="acts"><a class="go" href="${esc(go1.url)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 3.500 10.800l7 2.700 2.700 7z"/></svg>${go1.text}</a>
+    <div class="acts">${s.loc ? `<button type="button" class="go" data-go="${esc(s.id)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 3.500 10.800l7 2.700 2.700 7z"/></svg>${walking(s) ? '走路过去' : '导航'}</button>`
+      : `<a class="go" href="https://uri.amap.com/search?keyword=${encodeURIComponent(s.name)}&city=${encodeURIComponent(s.city)}&callnative=1" target="_blank" rel="noopener">在高德里搜</a>`}
     <button type="button" class="been" aria-pressed="${been.has(s.id)}">去过</button></div>
     ${notes.length ? `<p class="note">${esc(notes.join(''))}</p>` : ''}
     ${sec('招牌', s.dishes)}${sec('备注', tip && [tip])}
@@ -264,6 +291,8 @@ addEventListener('pointercancel', (e) => { // 被系统手势打断，恢复原�
 $('grip').addEventListener('click', () => { if (!ui.sel) snap(ui.snap === 'peek' ? 'half' : 'peek'); });
 
 $('body').addEventListener('click', async (e) => {
+  const target = e.target.closest('[data-go]')?.dataset.go;
+  if (target) return navigate(byId[target]);
   const id = e.target.closest('[data-id]')?.dataset.id;
   if (id) return go(id);
   if (e.target.closest('[data-all]')) { ui.cat = null; ui.openNow = false; return filter(); }

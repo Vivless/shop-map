@@ -1,11 +1,11 @@
 // 把整个网页存在手机里：打开快，网址暂时连不上也能用。发布脚本会填入版本号，以及每个文件的校验值。
 // 地图瓦片不归这里管，没有网络时底图会是空白。
-const VERSION = 'b27fe7a37216';
+const VERSION = '48fd6fe1eca8';
 const FILES = {
   "./": "THwyb8lXsBjChLCNVRKXZ8UiUuQVaC2i3Ll/mksVc8c=",
-  "style.css": "UADh+3+b6DqZEMxEOm4lF8p7HFkfrgxOQzPPOxxCmIk=",
-  "app.js": "Um5W/cpE5nfFAd0nMVxdSa+LecUQYmMIwUzMmagLUXU=",
-  "map.js": "k1wN67Jx93Q03ozOFuJm4O9T2AZ1xTYy+cIY0ZanVRc=",
+  "style.css": "OvEyyGNLJZKC3M9ezUqhy1ZpKHa233NuqAnafxwg4Bw=",
+  "app.js": "FiF0FnMl/zv7G0sT/QLr8fUXYoxMI4tchvF3BGqlR/0=",
+  "map.js": "yhs+ge/cy4KVIy8wrIBQ5/6ikzkaiyFO9lL9Pqu8xU4=",
   "pins.js": "uu5w6POxb8FqXW8x6eD+OQ/ZqNivgnC6NKT0dUBjdg0=",
   "data.js": "mzqZPJJJJYVMGMeU14kiJhMvfnZ9rWA4CDOGX/bQyDg=",
   "hours.js": "p+oZNjvleO6LQzpU9Y/GPjeDTJ2CoA0K7epUgfMqzIc=",
@@ -13,7 +13,7 @@ const FILES = {
   "manifest.webmanifest": "Y/m/CFQHcyKfbAP+IUPRSDnDi+wVYxGCXUUeWQZt80o=",
   "icon-180.png": "XeNCdMPUUktvsTYnpZvTV2WQ3VUaCYxpFEYxJM5P7ps=",
   "icon-512.png": "JkdjQTA5PcDv7xBCqS4TqmSVamBNLKSKbLRgX/Dp/V4=",
-  "data.enc": "Ilms87/m8P+80P4bqRI8DYCoaH40qMIcjhh8c5y52Qs="
+  "data.enc": "9dWW9WIWDJ8FOKcMqa0v0loBYSryfnUe4WYrm5s4cZA="
 };
 
 // 更新时逐个核对校验值，有一个文件还是旧的就整体放弃，下次打开再试，免得新旧混在一起

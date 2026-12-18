@@ -20,8 +20,8 @@ function script(src) {
   });
 }
 
-// paint(画笔, 宽, 高) 负责画店铺；moved 在镜头停下后调用；tapped(x, y) 是点按；touched 是用户自己动了地图
-export function createMap(el, { key, code, center, zoom, paint, moved, tapped, touched }) {
+// paint(画笔, 宽, 高) 负责画店铺；moved 在镜头停下后调用；tapped / held(x, y) 是点按和长按；touched 是用户自己动了地图
+export function createMap(el, { key, code, center, zoom, paint, moved, tapped, held, touched }) {
   const camera = { center, zoom };
   const canvas = document.createElement('canvas');
   canvas.className = 'pins';
@@ -74,11 +74,34 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, t
     },
   };
 
-  el.addEventListener('touchstart', (e) => { if (e.touches.length > 1) touched(); }, { passive: true, capture: true });
-  el.addEventListener('wheel', touched, { passive: true, capture: true });
+  // 点按、长按自己判断：在手指抬起的那一刻处理，跳转高德 App 才算用户操作，不会被浏览器拦下
+  const down = new Map();
+  let press = null;
+  const opt = { passive: true, capture: true };
+  el.addEventListener('pointerdown', (e) => {
+    down.set(e.pointerId, e);
+    clearTimeout(press?.timer);
+    press = null;
+    if (down.size > 1) { touched(); return; }
+    const p = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
+    p.timer = setTimeout(() => { p.held = true; held(p.x, p.y); }, 500);
+    press = p;
+  }, opt);
+  el.addEventListener('pointermove', (e) => {
+    if (press?.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) { clearTimeout(press.timer); press = null; }
+  }, opt);
+  const up = (e) => {
+    down.delete(e.pointerId);
+    if (press?.id !== e.pointerId) return;
+    clearTimeout(press.timer);
+    if (e.type === 'pointerup' && !press.held && e.timeStamp - press.t < 450) tapped(press.x, press.y);
+    press = null;
+  };
+  el.addEventListener('pointerup', up, opt);
+  el.addEventListener('pointercancel', up, opt);
+  el.addEventListener('contextmenu', (e) => e.preventDefault()); // 长按不要弹出系统菜单
+  el.addEventListener('wheel', touched, opt);
   addEventListener('resize', () => { if (!map) render(); });
-  // 底图没出来之前，点标记也要有反应
-  el.addEventListener('click', (e) => { if (!map) tapped(e.clientX, e.clientY); });
   render();
 
   window._AMapSecurityConfig = { securityJsCode: code };
@@ -94,7 +117,6 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, t
     map.on('moveend', moved);
     map.on('zoomend', moved);
     map.on('dragstart', touched);
-    map.on('click', (e) => tapped(e.pixel.x, e.pixel.y));
   });
   return api;
 }
