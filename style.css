@@ -293,7 +293,8 @@ body:has(#sheet[data-snap=full]) #chips { visibility: hidden; }
 }
 .go { flex: 1; background: var(--ink); color: var(--canvas); }
 .go svg { fill: currentColor; width: 19px; height: 19px; }
-.been { padding: 0 16px; background: var(--soft); }
+.been { min-width: 92px; padding: 0 16px; background: var(--soft); }
+.been[aria-pressed=true] { background: var(--ink); color: var(--canvas); }
 .been[aria-pressed=true]::before { content: "✓"; }
 .copy-action { flex: none; width: 50px; background: var(--soft); }
 .note { margin-top: 12px; padding: 10px 12px; border-radius: 16px; background: var(--soft); color: var(--body); font-size: 14px; }

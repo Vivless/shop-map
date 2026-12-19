@@ -28,22 +28,43 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, h
   el.append(canvas);
   let map = null;
   let layer = null;
+  const size = { w: 0, h: 0 };
+
+  function syncSize() {
+    size.w = el.clientWidth;
+    size.h = el.clientHeight;
+    const dpr = min(3, devicePixelRatio || 1);
+    if (canvas.width !== size.w * dpr || canvas.height !== size.h * dpr) {
+      canvas.width = size.w * dpr;
+      canvas.height = size.h * dpr;
+      canvas.style.width = `${size.w}px`;
+      canvas.style.height = `${size.h}px`;
+    }
+  }
 
   function look() {
     if (map) { const c = map.getCenter(); camera.center = [c.lng, c.lat]; camera.zoom = map.getZoom(); }
     return camera;
   }
-  function render() {
-    const { clientWidth: w, clientHeight: h } = el;
-    const dpr = min(3, devicePixelRatio || 1);
-    if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
-      canvas.width = w * dpr; canvas.height = h * dpr;
-      canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
+  function projectAt(at, c, z) {
+    if (map) {
+      const p = map.lngLatToContainer(at);
+      return { x: p.getX(), y: p.getY() };
     }
+    const [x, y] = world(at, z);
+    const [cx, cy] = world(c, z);
+    return { x: x - cx + size.w / 2, y: y - cy + size.h / 2 };
+  }
+  function render() {
+    if (!size.w || !size.h) syncSize();
+    const { w, h } = size;
+    const dpr = min(3, devicePixelRatio || 1);
     const g = canvas.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
-    paint(g, w, h);
+    const { center: c, zoom: z } = look();
+    const project = (at) => projectAt(at, c, z);
+    paint(g, w, h, { center: c, zoom: z, project });
   }
   const redraw = () => (layer ? layer.render() : render());
 
@@ -53,9 +74,7 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, h
     redraw,
     project(at) {
       const { center: c, zoom: z } = look();
-      const [x, y] = world(at, z);
-      const [cx, cy] = world(c, z);
-      return { x: x - cx + el.clientWidth / 2, y: y - cy + el.clientHeight / 2 };
+      return projectAt(at, c, z);
     },
     // 把 at 放到离屏幕中心 [dx, dy] 像素的地方
     ease(at, z, [dx, dy] = [0, 0], duration = 500) {
@@ -101,13 +120,14 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, h
   el.addEventListener('pointercancel', up, opt);
   el.addEventListener('contextmenu', (e) => e.preventDefault()); // 长按不要弹出系统菜单
   el.addEventListener('wheel', touched, opt);
-  addEventListener('resize', () => { if (!map) render(); });
+  addEventListener('resize', () => { syncSize(); if (!map) render(); });
   const scheme = matchMedia('(prefers-color-scheme: dark)');
   const style = () => scheme.matches ? 'amap://styles/dark' : 'amap://styles/grey';
   scheme.addEventListener('change', () => {
     map?.setMapStyle(style());
     redraw();
   });
+  syncSize();
   render();
 
   window._AMapSecurityConfig = { securityJsCode: code };
@@ -118,7 +138,7 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, h
       mapStyle: style(),
       rotateEnable: false, pitchEnable: false, showIndoorMap: false,
     });
-    layer = new AMap.CustomLayer(canvas, { zIndex: 200, zooms: [3, 20], alwaysRender: false });
+    layer = new AMap.CustomLayer(canvas, { zIndex: 200, zooms: [3, 20], alwaysRender: true });
     layer.render = render;
     layer.setMap(map);
     map.on('moveend', moved);

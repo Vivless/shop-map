@@ -55,28 +55,30 @@ const middle = (k) => placed.map((s) => s.loc[k]).sort((a, b) => a - b)[placed.l
 
 const pins = createPins(CATS);
 let onMap = [];
-function spots() {
-  const visible = ui.sel ? [byId[ui.sel]] : onMap;
-  const top = $('top').getBoundingClientRect().bottom;
-  return visible.filter((s) => s.loc).map((s) => ({
+function spots(frame = null) {
+  const project = frame?.project ?? ((at) => map.project(at));
+  return onMap.filter((s) => s.loc).map((s) => ({
     id: s.id, cat: s.cat, name: shortName(s.name), dim: been.has(s.id) || !!s.shut,
+    been: been.has(s.id),
     count: s.branchCount ?? 1,
-    ...map.project(s.loc),
-  })).filter((p) => p.x > 0 && p.x < innerWidth && p.y > top && p.y < innerHeight);
+    ...project(s.loc),
+  })).filter((p) => p.x > -32 && p.x < innerWidth + 32 && p.y > -32 && p.y < innerHeight + 32);
 }
 let map = null;
 let flash = null; // 刚点过、正在打开高德的那家，标记放大一下
 map = createMap($('map'), {
   key: amapKey, code: amapCode,
   center: last ? toGcj(last) : [middle(0), middle(1)], zoom: last ? 15.8 : 14.8, // 从没定位过就先看收藏的中间地带
-  paint(g, w, h) { if (map) pins.paint(g, w, h, map.zoom(), spots(), ui.sel ?? flash, ui.me && map.project(ui.me)); },
-  moved() { if (map) settled(); },
+  paint(g, w, h, frame) {
+    if (map) pins.paint(g, w, h, frame.zoom, spots(frame), ui.sel ?? flash, ui.me && frame.project(ui.me));
+  },
+  moved() { if (map) settledSoon(); },
   touched() { follow = false; },
-  tapped(x, y) { // 点店铺直接打开高德 App；点空白处收起
+  tapped(x, y) { // 点店铺进入当前页详情；点空白处收起
     setCitiesOpen(false);
     $('q').blur();
     const id = pins.hit(x, y, spots());
-    if (id) navigate(byId[id]);
+    if (id) go(id);
     else if (ui.sel) go('');
     else if (ui.snap !== 'peek') snap('peek');
   },
@@ -90,6 +92,11 @@ map.ready.catch(() => {
   if (!ui.sel && !ui.q && ui.snap !== 'full') toast('底图没加载出来，店铺列表还能用', true);
 });
 
+let settleTimer;
+function settledSoon() {
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => { settleTimer = null; settled(); }, 80);
+}
 function settled() {
   if (ui.sel) return;
   if (!ui.q) {
@@ -238,10 +245,8 @@ function resultCities(all) {
 function renderList(top = 0) {
   const all = matches();
   const results = forCity(all);
-  onMap = results.flatMap(({ s, group, members }) => {
-    if (ui.q || ui.expanded.has(group.key)) return members;
-    return members.length > 1 ? [{ ...s, branchCount: members.length }] : [s];
-  }).filter((s) => s.loc);
+  onMap = results.flatMap(({ members }) => members).filter((s) => s.loc)
+    .sort((a, b) => a.id.localeCompare(b.id, 'zh-Hans-CN', { numeric: true }));
   map.redraw();
   const list = ui.q ? results : nearby(results);
   let title;
@@ -302,7 +307,8 @@ function navigate(s) {
   flashing = setTimeout(() => { flash = null; map.redraw(); }, 1500);
   if (!iphone && !android) { open(url, '_blank', 'noopener'); return; }
   location.href = url;
-  if (!store.read('hinted', false)) { store.write('hinted', true); toast('想看店铺详情：长按地图上的店，或点列表右边的箭头'); } else toast('正在打开高德地图…');
+  if (!store.read('hinted', false)) store.write('hinted', true);
+  toast('正在打开高德地图…');
   setTimeout(() => { if (!document.hidden) toast('没跳到高德的话，看看手机有没有装高德地图'); }, 3000);
 }
 
@@ -380,13 +386,19 @@ function go(id) {
   else if (pushed) { pushed = false; history.back(); }
   else { history.replaceState(null, '', location.pathname); route(); }
 }
-let beforeDetail = null;
 function frame() {
   return { center: map.center(), zoom: map.zoom(), snap: ui.snap, top: $('body').scrollTop };
 }
+let beforeDetail = null;
 function focusDetail(s) {
-  if (s.loc) map.ease(s.loc, Math.max(map.zoom(), 16.5), [0, 32 - shown / 2], 450);
-  else map.redraw();
+  if (!s.loc) { map.redraw(); return; }
+  const point = map.project(s.loc);
+  const panelTop = innerHeight - heights().detail;
+  const safeTop = panelTop - 52;
+  if (point.y > safeTop) {
+    const target = Math.max(56, safeTop);
+    map.ease(s.loc, map.zoom(), [0, target - innerHeight / 2], 260);
+  } else map.redraw();
 }
 function route() {
   const s = byId[decodeURIComponent(location.hash.slice(1))];
@@ -405,10 +417,9 @@ function route() {
     snap('detail');
     focusDetail(s);
   } else {
-    // 先恢复列表高度再设置滚动位置，避免较高的详情面板截短可滚动范围。
+    // 详情关闭后保持当前地图镜头，列表回到进入详情前的滚动位置。
     sheet.classList.add('restoring');
-    snap(beforeDetail?.snap ?? ui.snap);
-    if (beforeDetail) map.ease(beforeDetail.center, beforeDetail.zoom, [0, 0], 0);
+    snap(beforeDetail?.snap ?? 'peek');
     settled();
     $('body').scrollTop = beforeDetail?.top ?? 0;
     sheet.classList.remove('restoring');

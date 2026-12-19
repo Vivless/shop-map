@@ -26,28 +26,37 @@ export function createPins(cats) {
 
   function selected(g, pin, w, fill, ink) {
     const { id, name, cat, x, y } = pin;
-    g.font = '600 14px ' + FONT;
-    const width = Math.min(w - 16, Math.ceil(g.measureText(name).width) + 50);
-    const left = Math.max(8, Math.min(x - width / 2, w - width - 8));
-    const top = y - 44;
-    label = { id, left, top, width };
+    const radius = Math.max(17, Math.min(30, 18 + (pin.zoom - 14) * 4));
+    const tail = y;
+    const head = y - radius * 1.65;
+    const center = x;
+    label = {
+      id,
+      left: center - radius - 10,
+      top: head - 10,
+      width: radius * 2 + 20,
+      height: tail + 34 - head,
+    };
     g.save();
     g.shadowColor = 'rgb(0 0 0 / .25)';
-    g.shadowBlur = 10;
-    g.shadowOffsetY = 3;
+    g.shadowBlur = 8;
+    g.shadowOffsetY = 2;
     g.beginPath();
-    g.roundRect(left, top, width, 36, 18);
-    g.moveTo(x - 9, y - 9);
-    g.lineTo(x + 9, y - 9);
-    g.lineTo(x, y);
+    const circleY = head + radius;
+    g.arc(center, circleY, radius, 0, Math.PI * 2);
+    g.moveTo(center - radius * .66, circleY + radius * .75);
+    g.lineTo(center, tail);
+    g.lineTo(center + radius * .66, circleY + radius * .75);
     g.closePath();
     g.fillStyle = fill;
     g.fill();
     g.restore();
-    icon(g, cat, left + 19, top + 18, 20, ink);
-    g.textAlign = 'left';
+    icon(g, cat, center, circleY, radius * 1.35, ink);
+    g.font = '600 14px ' + FONT;
+    const width = Math.min(w - 16, Math.ceil(g.measureText(name).width) + 20);
+    g.textAlign = 'center';
     g.fillStyle = ink;
-    g.fillText(name, left + 35, top + 19, width - 47);
+    g.fillText(name, center, tail + 23, width);
   }
 
   return {
@@ -79,6 +88,20 @@ export function createPins(cats) {
           g.fillStyle = ink;
           g.fillText(p.count, x, y + 0.5);
         }
+        if (p.been) {
+          const x = p.x - radius * 0.8;
+          const y = p.y + radius * 0.8;
+          circle(g, x, y, 6, ink);
+          g.beginPath();
+          g.moveTo(x - 3, y);
+          g.lineTo(x - 1, y + 2);
+          g.lineTo(x + 3, y - 3);
+          g.strokeStyle = fill;
+          g.lineWidth = 1.7;
+          g.lineCap = 'round';
+          g.lineJoin = 'round';
+          g.stroke();
+        }
       }
       g.globalAlpha = 1;
       if (me) {
@@ -88,13 +111,13 @@ export function createPins(cats) {
         circle(g, me.x, me.y, 8, ink);
         circle(g, me.x, me.y, 6, fill);
       }
-      if (picked) selected(g, picked, w, fill, ink);
+      if (picked) selected(g, { ...picked, zoom }, w, fill, ink);
       g.restore();
     },
     hit(x, y, pins) {
-      if (label && x >= label.left && x <= label.left + label.width && y >= label.top && y <= label.top + 36) return label.id;
+      if (label && x >= label.left && x <= label.left + label.width && y >= label.top && y <= label.top + label.height) return label.id;
       let closest = null;
-      let distance = 22;
+      let distance = 26;
       for (const p of pins) {
         const d = Math.hypot(p.x - x, p.y - y);
         if (d < distance) {
