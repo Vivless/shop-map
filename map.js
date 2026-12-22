@@ -122,7 +122,7 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, h
   el.addEventListener('wheel', touched, opt);
   addEventListener('resize', () => { syncSize(); if (!map) render(); });
   const scheme = matchMedia('(prefers-color-scheme: dark)');
-  const style = () => scheme.matches ? 'amap://styles/dark' : 'amap://styles/grey';
+  const style = () => scheme.matches ? 'amap://styles/dark' : 'amap://styles/whitesmoke';
   scheme.addEventListener('change', () => {
     map?.setMapStyle(style());
     redraw();
