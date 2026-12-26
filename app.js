@@ -73,6 +73,44 @@ function spots(project, w, h) {
 let map = null;
 let pressedPin = null;
 let flash = null; // 刚点过、正在打开高德的那家，标记放大一下
+const pinPicker = $('pinPicker');
+function hidePinPicker() {
+  if (!pinPicker) return;
+  pinPicker.hidden = true;
+  pinPicker.replaceChildren();
+}
+function showPinPicker(ids) {
+  if (!pinPicker || !ids?.length) return;
+  pressedPin = null;
+  pinPicker.innerHTML = ids.map((id) => {
+    const s = byId[id];
+    return `<button type="button" data-id="${esc(id)}"><strong>${esc(s.name)}</strong><small>${esc(s.city)} · ${esc(s.addr || '地址待确认')}</small></button>`;
+  }).join('');
+  pinPicker.hidden = false;
+  const first = byId[ids[0]];
+  if (first?.loc) {
+    const point = map.project(first.loc);
+    const edge = 12;
+    const gap = 8;
+    const topBar = $('top');
+    const safeTop = Math.max(edge, topBar.hidden ? edge : topBar.getBoundingClientRect().bottom + gap);
+    const sheetTop = $('sheet').getBoundingClientRect().top;
+    const safeBottom = Math.max(safeTop + 44, sheetTop - edge);
+    pinPicker.style.transform = 'none';
+    pinPicker.style.left = '0px';
+    pinPicker.style.top = '0px';
+    pinPicker.style.maxHeight = `${Math.max(44, Math.min(360, safeBottom - safeTop))}px`;
+    const width = pinPicker.offsetWidth;
+    const height = pinPicker.offsetHeight;
+    const left = Math.min(Math.max(edge, point.x - width / 2), innerWidth - edge - width);
+    const above = point.y - gap - height;
+    const below = point.y + gap;
+    const top = above >= safeTop ? above : below + height <= safeBottom ? below : Math.max(safeTop, safeBottom - height);
+    pinPicker.style.left = `${left}px`;
+    pinPicker.style.top = `${top}px`;
+  }
+  map.redraw();
+}
 map = createMap($('map'), {
   key: amapKey, code: amapCode,
   center: last ? toGcj(last) : [middle(0), middle(1)], zoom: last ? 15.8 : 14.8, // 从没定位过就先看收藏的中间地带
@@ -82,11 +120,12 @@ map = createMap($('map'), {
     pins.paint(g, w, h, frame.zoom, visiblePins, pressedPin ?? ui.sel ?? flash, ui.me && frame.project(ui.me));
   },
   moved() { if (map) settledSoon(); },
-  touched() { follow = false; },
+  touched() { follow = false; hidePinPicker(); },
   pressed(x, y) {
     const id = pins.hit(x, y, visiblePins);
-    if (id && id !== ui.sel) {
-      pressedPin = id;
+    const first = Array.isArray(id) ? id[0] : id;
+    if (first && first !== ui.sel) {
+      pressedPin = first;
       map.redraw();
     }
     return id;
@@ -99,11 +138,15 @@ map = createMap($('map'), {
   tapped(id) { // 点店铺进入当前页详情；点空白处收起
     setCitiesOpen(false);
     $('q').blur();
+    if (Array.isArray(id)) return showPinPicker(id);
+    hidePinPicker();
     if (id) go(id);
     else if (ui.sel) go('');
     else if (ui.snap !== 'peek') snap('peek');
   },
   held(id) { // 长按店铺看详情
+    if (Array.isArray(id)) return showPinPicker(id);
+    hidePinPicker();
     if (id) go(id);
   },
 });
@@ -133,7 +176,12 @@ const origin = () => ui.me ?? map.center();
 const distance = (s, here) => s.loc ? metres(here, s.loc) : Infinity;
 let searchOrigin = null;
 let beforeSearch = null;
-const passes = (s) => (!ui.cat || s.cat === ui.cat) && (!ui.openNow || (!s.shut && status(s.hours)?.open));
+const passes = (s) => {
+  if (ui.cat && s.cat !== ui.cat) return false;
+  if (!ui.openNow) return true;
+  const now = status(s.hours);
+  return !s.shut && now && now.open !== false;
+};
 
 // 先在同一门店上匹配所有关键词，品牌名命中时同时给出该品牌的其他分店。
 function matches(filtered = true) {
@@ -174,7 +222,7 @@ function state(s) {
   if (!s.loc) return { cls: '', text: '还没定位', more: '' };
   const now = status(s.hours);
   if (!now) return null;
-  return { cls: now.open ? 'is-open' : 'is-shut', text: now.text, more: now.more };
+  return { cls: now.open === true ? 'is-open' : now.open === false ? 'is-shut' : '', text: now.text, more: now.more };
 }
 
 function dishes(s) {
@@ -275,7 +323,7 @@ function resultCities(all) {
     `<button type="button" data-scope="${esc(city)}" aria-pressed="${ui.searchCity === city}">${esc(city || '全部')} ${count}</button>`
   ).join('');
   if (box.innerHTML !== html) box.innerHTML = html;
-  $('cityName').textContent = ui.searchCity || '全海南';
+  $('cityName').textContent = ui.searchCity || '全部城市';
 }
 
 // 地图的叠放顺序固定，复用同一个中文数字排序器。
@@ -434,14 +482,22 @@ function focusDetail(s) {
   const point = map.project(s.loc);
   const panelTop = innerHeight - heights().detail;
   const safeTop = panelTop - 52;
-  if (point.y > safeTop) {
+  if (point.x < 32 || point.x > innerWidth - 32 || point.y < 32 || point.y > safeTop) {
     const target = Math.max(56, safeTop);
     map.ease(s.loc, map.zoom(), [0, target - innerHeight / 2], 260);
   } else map.redraw();
 }
 function route() {
   pressedPin = null;
-  const s = byId[decodeURIComponent(location.hash.slice(1))];
+  hidePinPicker();
+  let id = '';
+  try {
+    id = decodeURIComponent(location.hash.slice(1));
+  } catch {
+    history.replaceState(null, '', location.pathname);
+    return route();
+  }
+  const s = byId[id];
   if (s && !ui.sel) beforeDetail = frame();
   ui.sel = s?.id ?? null;
   ui.sourcesOpen = false;
@@ -451,6 +507,8 @@ function route() {
   sheet.classList.toggle('details', !!s);
   setCitiesOpen(false);
   if (s) {
+    if (!onMap.some((p) => p.id === s.id)) onMap = onMap.length ? [...onMap, s] : placed.slice();
+    map.redraw();
     follow = false;
     $('q').blur();
     renderDetail(s);
@@ -612,6 +670,15 @@ $('body').addEventListener('click', async (e) => {
   }
 });
 $('close').addEventListener('click', () => go(''));
+pinPicker?.addEventListener('click', (e) => {
+  const id = e.target.closest('[data-id]')?.dataset.id;
+  if (!id) return;
+  hidePinPicker();
+  go(id);
+});
+document.addEventListener('pointerdown', (e) => {
+  if (pinPicker && !pinPicker.hidden && !e.target.closest('#pinPicker')) hidePinPicker();
+});
 
 /* ---------- 搜索、筛选、城市 ---------- */
 $('chips').innerHTML = `<button type="button" data-open aria-pressed="false">营业中</button>${
@@ -699,7 +766,7 @@ function setCitiesOpen(open) {
   if (!open) return;
   const buttons = ui.q
     ? [...$('resultCities').children].map((b) =>
-      `<button type="button" data-scope="${esc(b.dataset.scope)}" aria-current="${b.dataset.scope === ui.searchCity}">${esc(b.dataset.scope || '全海南')}</button>`)
+      `<button type="button" data-scope="${esc(b.dataset.scope)}" aria-current="${b.dataset.scope === ui.searchCity}">${esc(b.dataset.scope || '全部城市')}</button>`)
     : cities.map(({ city, count }) =>
       `<button type="button" data-city="${esc(city)}" aria-current="${city === ui.city}" aria-label="${esc(city)}，${count} 家有位置的店">${esc(city)}<small>${count}</small></button>`);
   box.innerHTML = (ui.q ? '' : '<p>有位置的店（家）</p>') + buttons.join('') +

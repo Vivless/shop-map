@@ -82,6 +82,32 @@ svg {
   -webkit-user-select: none;
   user-select: none;
 }
+#pinPicker {
+  position: fixed;
+  z-index: 6;
+  width: min(280px, calc(100% - (var(--space-6) * 2)));
+  max-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: var(--space-2);
+  background: var(--raised);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+#pinPicker button {
+  display: block;
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: var(--space-2) var(--space-3);
+  border-radius: 8px;
+  text-align: left;
+}
+#pinPicker button + button { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; }
+#pinPicker button:active { background: var(--soft); }
+#pinPicker strong, #pinPicker small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pinPicker strong { font-size: 15px; font-weight: 600; }
+#pinPicker small { margin-top: var(--space-1); color: var(--body); font-size: 13px; }
 .pins { position: absolute; inset: 0; pointer-events: none; }
 #map .amap-logo, #map .amap-copyright { bottom: calc(var(--peek, 150px) + var(--space-1)) !important; }
 #top {

@@ -1,19 +1,21 @@
 // 把整个网页存在手机里：打开快，网址暂时连不上也能用。发布脚本会填入版本号，以及每个文件的校验值。
 // 地图瓦片不归这里管，没有网络时底图会是空白。
-const VERSION = '26cdbdd3963b';
+const CACHE_PREFIX = 'shop-map-';
+const LEGACY_VERSION = '26cdbdd3963b';
+const VERSION = `${CACHE_PREFIX}3dcd0778b326`;
 const FILES = {
-  "./": "yiO4rdnFrKh/5MQkjo9OxCkjLvf1gelsB93M6fjt+TE=",
-  "style.css": "RbF/aYoNh0i3UctZv8bjr0e8Z1ZLoNWYxYp7J5XPqo0=",
-  "app.js": "b8/mfWL5qUEYI3ofGRyxJyc0GqnLpjqWbZRjH7Vx+oU=",
-  "map.js": "kdrb5Z/dq9ke2BM1NeSKUKBmpfQLA6+1R+jhquiOGb8=",
-  "pins.js": "kvz6xRE3R94yieulwkOXWFaBWDtoxmBuBwnSFfRHhmo=",
+  "./": "ZlvyhwLoqGtc9ddHchw/V9BtBx43UgUcOBmffPJ+RZk=",
+  "style.css": "y1FahmjBjHwQ87oly7VIrsdNeDUVYx1Y/OC/UUOBnXs=",
+  "app.js": "jHYEWSMllA5XcYoLQ0c75KBc7rGsptcx9dOMWtLTeI0=",
+  "map.js": "XIONCCM53LDsE5g/6M/+8iX8BxZHmu9xsUokJei7WEY=",
+  "pins.js": "5uAA7GUbrrXr7F/3jOgvPtRWnHVEPlkYYEOAXQKE290=",
   "data.js": "mzqZPJJJJYVMGMeU14kiJhMvfnZ9rWA4CDOGX/bQyDg=",
-  "hours.js": "p+oZNjvleO6LQzpU9Y/GPjeDTJ2CoA0K7epUgfMqzIc=",
+  "hours.js": "hWru8KbY91SDRHWTKM5Tw18+WjLp00CvfDR8AnA/JfU=",
   "geo.js": "WVocGeTxerprwpysO4XHwqQ/ECNVu0ue2+DlLiI6McI=",
   "manifest.webmanifest": "mhj6o2TFmkXlmskM2fiE7E+ffyIMjGTQ//Y6onh05bI=",
   "icon-180.png": "3lva+/hN8hpkJZbyUxntcZ2gIaPoAawAoB6g8/vX87Q=",
   "icon-512.png": "lwuyo3EFBf1UXEg1MyFZ0DgOPVjFaG4LLKiHCgPnc50=",
-  "data.enc": "8Cj/cvjsXvd+t2rStxs+3aGKouYizOqrb+yhfcvZNzk="
+  "data.enc": "Oem31hIXnLVYndt0FgcZnQqiItxwdd//YllMW1dksBw="
 };
 
 // 更新时逐个核对校验值，有一个文件还是旧的就整体放弃，下次打开再试，免得新旧混在一起
@@ -32,7 +34,9 @@ async function install() {
 self.addEventListener('install', (e) => e.waitUntil(install()));
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const name of await caches.keys()) if (name !== VERSION) await caches.delete(name);
+    for (const name of await caches.keys()) {
+      if (name === LEGACY_VERSION || (name.startsWith(CACHE_PREFIX) && name !== VERSION)) await caches.delete(name);
+    }
     await self.clients.claim();
   })());
 });

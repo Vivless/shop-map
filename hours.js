@@ -33,7 +33,9 @@ export function status(text, now = new Date()) {
   const day = local.getUTCDay();
   const min = local.getUTCHours() * 60 + local.getUTCMinutes();
   const days = week(text);
-  if (!days.some((d) => d.length)) return null;
+  if (!days.some((d) => d.length)) {
+    return /\d{1,2}:\d\d-\d{1,2}:\d\d/.test(text) ? { open: null, text: '待确认', more: '' } : null;
+  }
 
   const running = [...days[day].map(([a, b]) => [a, b]), ...days[(day + 6) % 7].map(([a, b]) => [a - 1440, b - 1440])]
     .filter(([a, b]) => a <= min && min < b)

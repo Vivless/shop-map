@@ -95,6 +95,7 @@ export function createMap(el, { key, code, center, zoom, paint, moved, pressed, 
   };
 
   // 点按在抬手时确认，长按满半秒直接进详情。
+  const HOLD_MS = 500;
   const down = new Set();
   // 一次手势中底图可能多次报告停下。标记照常跟随，列表只在最后一根手指松开后更新。
   let pendingMove = false;
@@ -114,7 +115,7 @@ export function createMap(el, { key, code, center, zoom, paint, moved, pressed, 
     if (down.size > 1) { cancelPress(); touched(); return; }
     const p = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
     p.shop = pressed(p.x, p.y);
-    p.timer = setTimeout(() => { p.held = true; held(p.shop); }, 500);
+    p.timer = setTimeout(() => { p.held = true; held(p.shop); }, HOLD_MS);
     press = p;
   }, opt);
   addEventListener('pointermove', (e) => {
@@ -125,7 +126,7 @@ export function createMap(el, { key, code, center, zoom, paint, moved, pressed, 
     if (!down.size && pendingMove) cameraStopped();
     if (press?.id !== e.pointerId) return;
     clearTimeout(press.timer);
-    if (e.type === 'pointerup' && !press.held && e.timeStamp - press.t < 450) tapped(press.shop);
+    if (e.type === 'pointerup' && !press.held && e.timeStamp - press.t < HOLD_MS) tapped(press.shop);
     else cancelled();
     press = null;
   };

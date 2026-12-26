@@ -126,7 +126,10 @@ export function createPins(cats) {
           distance = d;
         }
       }
-      return closest;
+      if (!closest) return null;
+      const target = pins.find((p) => p.id === closest);
+      const overlap = pins.filter((p) => Math.hypot(p.x - target.x, p.y - target.y) < 1).map((p) => p.id);
+      return overlap.length > 1 ? overlap : closest;
     },
   };
 }
