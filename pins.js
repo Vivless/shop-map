@@ -55,7 +55,8 @@ export function createPins(cats) {
     g.font = '600 14px ' + FONT;
     const width = Math.min(w - 16, Math.ceil(g.measureText(name).width) + 20);
     g.textAlign = 'center';
-    g.fillStyle = ink;
+    // 店名落在底图上，用标记底色与当前主题形成对比。
+    g.fillStyle = fill;
     g.fillText(name, center, tail + 23, width);
   }
 

@@ -55,35 +55,55 @@ const middle = (k) => placed.map((s) => s.loc[k]).sort((a, b) => a - b)[placed.l
 
 const pins = createPins(CATS);
 let onMap = [];
-function spots(frame = null) {
-  const project = frame?.project ?? ((at) => map.project(at));
-  return onMap.filter((s) => s.loc).map((s) => ({
-    id: s.id, cat: s.cat, name: shortName(s.name), dim: been.has(s.id) || !!s.shut,
-    been: been.has(s.id),
-    count: s.branchCount ?? 1,
-    ...project(s.loc),
-  })).filter((p) => p.x > -32 && p.x < innerWidth + 32 && p.y > -32 && p.y < innerHeight + 32);
+let visiblePins = [];
+function spots(project, w, h) {
+  // 用这一帧画布已有的尺寸，避免在底图改动后逐个读窗口布局。
+  const visible = [];
+  for (const s of onMap) {
+    const { x, y } = project(s.loc);
+    if (x <= -32 || x >= w + 32 || y <= -32 || y >= h + 32) continue;
+    const visited = been.has(s.id);
+    visible.push({
+      x, y, id: s.id, cat: s.cat, name: shortName(s.name), count: s.branchCount ?? 1,
+      been: visited, dim: visited || !!s.shut,
+    });
+  }
+  return visible;
 }
 let map = null;
+let pressedPin = null;
 let flash = null; // 刚点过、正在打开高德的那家，标记放大一下
 map = createMap($('map'), {
   key: amapKey, code: amapCode,
   center: last ? toGcj(last) : [middle(0), middle(1)], zoom: last ? 15.8 : 14.8, // 从没定位过就先看收藏的中间地带
   paint(g, w, h, frame) {
-    if (map) pins.paint(g, w, h, frame.zoom, spots(frame), ui.sel ?? flash, ui.me && frame.project(ui.me));
+    if (!map) return;
+    visiblePins = spots(frame.project, w, h);
+    pins.paint(g, w, h, frame.zoom, visiblePins, pressedPin ?? ui.sel ?? flash, ui.me && frame.project(ui.me));
   },
   moved() { if (map) settledSoon(); },
   touched() { follow = false; },
-  tapped(x, y) { // 点店铺进入当前页详情；点空白处收起
+  pressed(x, y) {
+    const id = pins.hit(x, y, visiblePins);
+    if (id && id !== ui.sel) {
+      pressedPin = id;
+      map.redraw();
+    }
+    return id;
+  },
+  cancelled() {
+    if (!pressedPin) return;
+    pressedPin = null;
+    map.redraw();
+  },
+  tapped(id) { // 点店铺进入当前页详情；点空白处收起
     setCitiesOpen(false);
     $('q').blur();
-    const id = pins.hit(x, y, spots());
     if (id) go(id);
     else if (ui.sel) go('');
     else if (ui.snap !== 'peek') snap('peek');
   },
-  held(x, y) { // 长按店铺看详情
-    const id = pins.hit(x, y, spots());
+  held(id) { // 长按店铺看详情
     if (id) go(id);
   },
 });
@@ -195,12 +215,28 @@ function row({ s, d, members, group }) {
 }
 
 let drawn = ''; // 内容没变就不重画，免得打断正在进行的滑动
-function draw(head, body, top) {
+let appendFrame = 0;
+function draw(head, body, top, searchRows) {
   if (head + body === drawn) return;
+  cancelAnimationFrame(appendFrame);
   drawn = head + body;
   $('head').innerHTML = head;
-  $('body').innerHTML = body;
-  $('body').scrollTop = top;
+  const panel = $('body');
+  // 仅逐字输入时分批插入结果。返回详情前的列表时，一次铺好所有行再恢复滚动位置。
+  const batch = 24;
+  if (searchRows?.length > batch) {
+    panel.innerHTML = searchRows.slice(0, batch).join('');
+    let start = batch;
+    function appendRows() {
+      panel.insertAdjacentHTML('beforeend', searchRows.slice(start, start + batch).join(''));
+      start += batch;
+      if (start < searchRows.length) appendFrame = requestAnimationFrame(appendRows);
+    }
+    appendFrame = requestAnimationFrame(appendRows);
+  } else {
+    panel.innerHTML = body;
+  }
+  panel.scrollTop = top;
 }
 
 function branchRow(s) {
@@ -242,11 +278,13 @@ function resultCities(all) {
   $('cityName').textContent = ui.searchCity || '全海南';
 }
 
-function renderList(top = 0) {
+// 地图的叠放顺序固定，复用同一个中文数字排序器。
+const compareId = new Intl.Collator('zh-Hans-CN', { numeric: true }).compare;
+function renderList(top = 0, typingQuery = false) {
   const all = matches();
   const results = forCity(all);
   onMap = results.flatMap(({ members }) => members).filter((s) => s.loc)
-    .sort((a, b) => a.id.localeCompare(b.id, 'zh-Hans-CN', { numeric: true }));
+    .sort((a, b) => compareId(a.id, b.id));
   map.redraw();
   const list = ui.q ? results : nearby(results);
   let title;
@@ -260,7 +298,8 @@ function renderList(top = 0) {
   let sort = ui.me ? '按距离排序' : '按地图中心排序';
   if (ui.q && list.some((m) => !m.nameHit) && list.some((m) => m.nameHit)) sort = '店名优先';
   const head = `<h1>${title}</h1>${list.some((m) => m.s.loc) ? `<span>${sort}</span>` : ''}`;
-  let html = list.map(ui.q ? searchGroup : row).join('');
+  const rows = list.map(ui.q ? searchGroup : row);
+  let html = rows.join('');
   if (!list.length) {
     const next = !ui.q && results.find((m) => m.s.loc);
     const hidden = ui.q && (ui.cat || ui.openNow) ? forCity(matches(false)).length : 0;
@@ -268,7 +307,7 @@ function renderList(top = 0) {
       : hidden ? `按现在的筛选没有，全部店里有 ${hidden} 个牌子。<button type="button" class="link" data-all>去掉筛选</button>`
       : ui.q ? '换个词试试，比如“咖啡”“粉汤”。' : '把上面的筛选去掉再看看。'}</div>`;
   }
-  draw(head, html, top);
+  draw(head, html, top, typingQuery ? rows : null);
 }
 
 function nearby(results) {
@@ -401,6 +440,7 @@ function focusDetail(s) {
   } else map.redraw();
 }
 function route() {
+  pressedPin = null;
   const s = byId[decodeURIComponent(location.hash.slice(1))];
   if (s && !ui.sel) beforeDetail = frame();
   ui.sel = s?.id ?? null;
@@ -441,15 +481,21 @@ function heights() {
     detail: innerHeight - Math.min(214, Math.round(innerHeight * 0.32)),
   };
 }
-function place(h) {
+const locateButton = $('locate');
+const hint = $('toast');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+function place(h, full) {
   shown = h;
-  const root = document.documentElement.style;
-  const { full, peek } = heights();
-  root.setProperty('--peek', `${peek}px`);
-  root.setProperty('--shown', `${h}px`);
-  $('locate').classList.toggle('away', h >= full - 10);
+  const offset = `translateY(${-h}px)`;
+  sheet.style.transform = offset;
+  locateButton.style.transform = offset;
+  locateButton.classList.toggle('away', h >= full - 10);
+  hint.style.setProperty('--hint-y', `${-h}px`);
 }
-function snap(name) {
+function fitSheet(h) {
+  sheet.style.height = `${h}px`;
+}
+function snap(name, sizes = heights()) {
   ui.snap = name;
   sheet.dataset.snap = name;
   const results = !!ui.q && name === 'full' && !ui.sel;
@@ -459,45 +505,73 @@ function snap(name) {
   if ((ui.sel || ui.q || name === 'full') && $('toast').classList.contains('map-hint')) {
     $('toast').classList.remove('show');
   }
-  place(heights()[name]);
+  const h = sizes[name];
+  $('map').style.setProperty('--peek', `${sizes.peek}px`);
+  // 上移前铺足内容，下移落定后再缩小滚动视口，避免底部出现白块或截断末行。
+  if (h >= shown || sheet.classList.contains('restoring') || reducedMotion.matches) fitSheet(h);
+  place(h, sizes.full);
 }
+sheet.addEventListener('transitionend', (e) => {
+  if (e.target === sheet && e.propertyName === 'transform' && !drag) fitSheet(shown);
+});
 
 let drag = null;
 let dragged = false;
+function dragging(active) {
+  sheet.classList.toggle('dragging', active);
+  locateButton.classList.toggle('dragging', active);
+  hint.classList.toggle('dragging', active);
+}
 sheet.addEventListener('click', (e) => { if (dragged) e.stopPropagation(); }, true);
 sheet.addEventListener('pointerdown', (e) => {
-  if (e.button || (ui.snap !== 'peek' && !e.target.closest('#grip'))) return;
-  drag = { y: e.clientY, h: shown, t: e.timeStamp, moved: false, id: e.pointerId };
-});
+  if (drag || e.button || (ui.snap !== 'peek' && !e.target.closest('#grip'))) return;
+  const sizes = heights();
+  const h = innerHeight - sheet.getBoundingClientRect().top;
+  const paused = Math.abs(shown - h) > .5;
+  drag = { y: e.clientY, h, t: e.timeStamp, sizes, paused, moved: false, id: e.pointerId, frame: 0 };
+  if (paused) {
+    dragging(true);
+    place(h, sizes.full);
+  }
+}, { passive: true });
 addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.id) return;
   const dy = drag.y - e.clientY;
   if (!drag.moved && Math.abs(dy) < 6) return;
-  if (!drag.moved) { drag.moved = true; sheet.classList.add('dragging'); $('locate').classList.add('dragging'); }
-  place(Math.max(80, Math.min(heights().full, drag.h + dy)));
-});
+  if (!drag.moved) {
+    drag.moved = true;
+    dragging(true);
+  }
+  drag.next = Math.max(80, Math.min(drag.sizes.full, drag.h + dy));
+  // 下拉时保留当前滚动视口，避免靠近列表末尾时被浏览器向前挤一截。
+  if (drag.next > drag.h && !drag.extended) {
+    fitSheet(drag.sizes.full);
+    drag.extended = true;
+  }
+  if (!drag.frame) drag.frame = requestAnimationFrame(() => {
+    drag.frame = 0;
+    place(drag.next, drag.sizes.full);
+  });
+}, { passive: true });
 const drop = (e) => {
   if (!drag || e.pointerId !== drag.id) return;
-  const { moved, y, t } = drag;
+  const { moved, paused, y, t, next, frame, sizes } = drag;
+  cancelAnimationFrame(frame);
   drag = null;
-  if (!moved) return;
-  sheet.classList.remove('dragging'); $('locate').classList.remove('dragging');
+  if (!moved && !paused) return;
+  dragging(false);
+  if (!moved || e.type === 'pointercancel') return snap(ui.snap);
   dragged = true; // 松手后浏览器还会补一个 click，别当成点了店铺
   setTimeout(() => { dragged = false; }, 50);
   const speed = (y - e.clientY) / Math.max(1, e.timeStamp - t); // 像素/毫秒，向上为正
-  const h = heights();
   const stops = ui.sel ? ['detail', 'full'] : ['peek', 'half', 'full'];
-  const aim = shown + speed * 160;
-  if (ui.sel && aim < heights().peek + 40) return go('');
-  snap(stops.reduce((a, b) => (Math.abs(h[b] - aim) < Math.abs(h[a] - aim) ? b : a)));
+  const aim = next + speed * 160;
+  if (ui.sel && aim < sizes.peek + 40) return go('');
+  const nearest = stops.reduce((a, b) => Math.abs(sizes[b] - aim) < Math.abs(sizes[a] - aim) ? b : a);
+  snap(nearest, sizes);
 };
-addEventListener('pointerup', drop);
-addEventListener('pointercancel', (e) => { // 被系统手势打断，恢复原来的高度
-  if (!drag || e.pointerId !== drag.id) return;
-  drag = null;
-  sheet.classList.remove('dragging'); $('locate').classList.remove('dragging');
-  snap(ui.snap);
-});
+addEventListener('pointerup', drop, { passive: true });
+addEventListener('pointercancel', drop, { passive: true });
 $('grip').addEventListener('click', () => { if (!ui.sel) snap(ui.snap === 'peek' ? 'half' : 'peek'); });
 
 $('body').addEventListener('click', async (e) => {
@@ -575,7 +649,7 @@ function search(city = '') {
   clearTimeout(typing);
   if (ui.q) {
     snap('full');
-    renderList();
+    renderList(0, true);
     $('body').scrollTop = 0;
     typing = setTimeout(() => { if (!ui.sel) fit(onMap); }, 400);
   } else if (had) {

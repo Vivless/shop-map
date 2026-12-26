@@ -20,9 +20,10 @@ function script(src) {
   });
 }
 
-// paint(画笔, 宽, 高) 负责画店铺；moved 在镜头停下后调用；tapped / held(x, y) 是点按和长按；touched 是用户自己动了地图
-export function createMap(el, { key, code, center, zoom, paint, moved, tapped, held, touched }) {
+// 按下时记住手指下的店，拖动、第二根手指或系统取消时撤回预览。
+export function createMap(el, { key, code, center, zoom, paint, moved, pressed, cancelled, tapped, held, touched }) {
   const camera = { center, zoom };
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const canvas = document.createElement('canvas');
   canvas.className = 'pins';
   el.append(canvas);
@@ -80,8 +81,8 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, h
     ease(at, z, [dx, dy] = [0, 0], duration = 500) {
       const [x, y] = world(at, z);
       const to = lnglat([x - dx, y - dy], z);
-      if (map) map.setZoomAndCenter(z, to, !duration, duration);
-      else { camera.center = to; camera.zoom = z; render(); moved(); }
+      if (map) map.setZoomAndCenter(z, to, !duration || reducedMotion.matches, duration);
+      else { camera.center = to; camera.zoom = z; render(); cameraStopped(); }
     },
     fit([west, south], [east, north], pad, limit, duration = 600) {
       const [x1, y1] = world([west, north], 0);
@@ -93,31 +94,43 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, h
     },
   };
 
-  // 点按、长按自己判断：在手指抬起的那一刻处理，跳转高德 App 才算用户操作，不会被浏览器拦下
-  const down = new Map();
+  // 点按在抬手时确认，长按满半秒直接进详情。
+  const down = new Set();
+  // 一次手势中底图可能多次报告停下。标记照常跟随，列表只在最后一根手指松开后更新。
+  let pendingMove = false;
+  function cameraStopped() {
+    pendingMove = down.size > 0;
+    if (!pendingMove) moved();
+  }
   let press = null;
-  const opt = { passive: true, capture: true };
-  el.addEventListener('pointerdown', (e) => {
-    down.set(e.pointerId, e);
+  function cancelPress() {
     clearTimeout(press?.timer);
     press = null;
-    if (down.size > 1) { touched(); return; }
+    cancelled();
+  }
+  const opt = { passive: true, capture: true };
+  el.addEventListener('pointerdown', (e) => {
+    down.add(e.pointerId);
+    if (down.size > 1) { cancelPress(); touched(); return; }
     const p = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId };
-    p.timer = setTimeout(() => { p.held = true; held(p.x, p.y); }, 500);
+    p.shop = pressed(p.x, p.y);
+    p.timer = setTimeout(() => { p.held = true; held(p.shop); }, 500);
     press = p;
   }, opt);
-  el.addEventListener('pointermove', (e) => {
-    if (press?.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) { clearTimeout(press.timer); press = null; }
+  addEventListener('pointermove', (e) => {
+    if (press?.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) cancelPress();
   }, opt);
   const up = (e) => {
-    down.delete(e.pointerId);
+    if (!down.delete(e.pointerId)) return;
+    if (!down.size && pendingMove) cameraStopped();
     if (press?.id !== e.pointerId) return;
     clearTimeout(press.timer);
-    if (e.type === 'pointerup' && !press.held && e.timeStamp - press.t < 450) tapped(press.x, press.y);
+    if (e.type === 'pointerup' && !press.held && e.timeStamp - press.t < 450) tapped(press.shop);
+    else cancelled();
     press = null;
   };
-  el.addEventListener('pointerup', up, opt);
-  el.addEventListener('pointercancel', up, opt);
+  addEventListener('pointerup', up, opt);
+  addEventListener('pointercancel', up, opt);
   el.addEventListener('contextmenu', (e) => e.preventDefault()); // 长按不要弹出系统菜单
   el.addEventListener('wheel', touched, opt);
   addEventListener('resize', () => { syncSize(); if (!map) render(); });
@@ -141,8 +154,8 @@ export function createMap(el, { key, code, center, zoom, paint, moved, tapped, h
     layer = new AMap.CustomLayer(canvas, { zIndex: 200, zooms: [3, 20], alwaysRender: true });
     layer.render = render;
     layer.setMap(map);
-    map.on('moveend', moved);
-    map.on('zoomend', moved);
+    map.on('moveend', cameraStopped);
+    map.on('zoomend', cameraStopped);
     map.on('dragstart', touched);
   });
   return api;
