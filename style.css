@@ -352,12 +352,12 @@ body:has(#sheet[data-snap=full]) #chips { visibility: hidden; }
   min-height: var(--touch-min);
 }
 /* 触点向下延展，让首行店名靠近标题。 */
-.branches button, .source-toggle { padding-bottom: var(--space-5); }
+.branches button { padding-bottom: var(--space-5); }
 .branches button span { flex: 1 0 48%; }
 .branches small { color: var(--body); font-size: 13px; white-space: nowrap; }
 .branches small:first-of-type { overflow: hidden; text-overflow: ellipsis; }
-.source-toggle { justify-content: space-between; }
-.source-toggle span { font-size: 22px; color: var(--mute); }
+.source-toggle { justify-content: space-between; align-items: flex-end; padding-bottom: 0; margin-top: -14px; }
+.source-toggle span { font-size: 22px; line-height: 1; color: var(--mute); }
 .source-toggle[aria-expanded=true] span { transform: rotate(90deg); }
 .source-links { display: flex; gap: var(--space-2); flex-wrap: wrap; padding-top: var(--space-2); }
 .source-links a { padding: var(--space-2) var(--space-3); background: var(--soft); color: var(--ink); font-size: 14px; text-decoration: none; }

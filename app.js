@@ -412,7 +412,7 @@ function renderDetail(s, top = 0) {
     ${s.addr ? `<div class="sec addr"><div><h2>地址</h2><p>${esc(s.addr)}</p></div><button type="button" id="copy">复制</button></div>` : ''}
     ${sec('停车', s.parking && [s.parking])}
     ${sec('营业时间', [...(s.hours?.split('；') ?? []), ...noted.map((t) => `你记的是 ${t}`)])}
-    ${otherBranches(s)}${sources(s)}
+    ${sources(s)}${otherBranches(s)}
   </div>`, top);
 }
 
